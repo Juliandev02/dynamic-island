@@ -8,18 +8,31 @@ Item {
     clip: true
     opacity: shown ? 1 : 0
     visible: opacity > 0
-    // Old content leaves cleanly and the new one fades in smoothly after it, so they never overlap visibly.
+    scale: shown ? 1.0 : 0.96
+    // Old content leaves cleanly and the new one glides smoothly in without overlap.
     Behavior on opacity {
         SequentialAnimation {
-            PauseAnimation { duration: slide.shown ? 80 : 0 }
+            PauseAnimation { duration: slide.shown ? 70 : 0 }
             NumberAnimation {
-                duration: slide.shown ? 240 : 120
+                duration: slide.shown ? 250 : 140
                 easing.type: slide.shown ? Easing.OutCubic : Easing.OutQuad
             }
         }
     }
+    Behavior on scale {
+        NumberAnimation {
+            duration: slide.shown ? 320 : 150
+            easing.type: slide.shown ? Easing.BezierSpline : Easing.OutQuad
+            easing.bezierCurve: [0.22, 0.96, 0.36, 1.0, 1.0, 1.0]
+        }
+    }
     transform: Translate {
-        y: slide.shown ? 0 : -4
-        Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        y: slide.shown ? 0 : -3
+        Behavior on y {
+            NumberAnimation {
+                duration: slide.shown ? 300 : 150
+                easing.type: slide.shown ? Easing.OutCubic : Easing.OutQuad
+            }
+        }
     }
 }

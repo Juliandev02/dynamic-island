@@ -13,13 +13,15 @@ QRect InputRegion::maskRect(const QRectF &rect)
     return r.isEmpty() ? QRect(r.topLeft(), QSize(1, 1)) : r;
 }
 
-void InputRegion::set(QWindow *window, const QRectF &rect, const QRectF &extraRect)
+void InputRegion::set(QWindow *window, const QRectF &rect, const QRectF &extraRect, const QRectF &extraRect2)
 {
     if (!window)
         return;
     QRegion region(maskRect(rect));
     if (!extraRect.isEmpty())
         region |= QRegion(maskRect(extraRect));
+    if (!extraRect2.isEmpty())
+        region |= QRegion(maskRect(extraRect2));
     window->setMask(region);
 }
 
@@ -47,13 +49,16 @@ QRegion InputRegion::roundedRegion(const QRectF &rect, qreal radius)
 }
 
 void InputRegion::setBlur(QWindow *window, const QRectF &rect, qreal radius, bool on,
-                          const QRectF &extraRect, qreal extraRadius)
+                          const QRectF &extraRect, qreal extraRadius,
+                          const QRectF &extraRect2, qreal extraRadius2)
 {
     if (!window)
         return;
     QRegion region = roundedRegion(rect, radius);
     if (!extraRect.isEmpty())
         region |= roundedRegion(extraRect, extraRadius);
+    if (!extraRect2.isEmpty())
+        region |= roundedRegion(extraRect2, extraRadius2);
     KWindowEffects::enableBlurBehind(window, on && !region.isEmpty(), region);
 }
 

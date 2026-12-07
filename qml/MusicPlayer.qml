@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Shapes
 import org.kde.kirigami as Kirigami
 import "logic.js" as L
 import "i18n.js" as I18n
@@ -38,52 +37,6 @@ Item {
         text: I18n.t("Nothing playing")
         color: palette.placeholderText
         font.pixelSize: 13
-    }
-
-    // The cover, blurred and faded to black at the edges, so each song tints the panel.
-    Item {
-        anchors.fill: parent
-        visible: music.player !== null && glowSource.status === Image.Ready
-
-        Image {
-            id: glowSource
-            anchors.fill: parent
-            source: music.player ? music.artUrl : ""
-            // A few pixels, smoothly stretched, is already a soft colour field; the blur only hides the seams.
-            sourceSize: Qt.size(6, 6)
-            smooth: true
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            visible: false
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: glowSource
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blur: 1
-            blurMax: 64
-            saturation: 0.2
-            opacity: 0.4
-        }
-        Shape {
-            width: parent.width
-            height: parent.width
-            transform: Scale { yScale: music.height / Math.max(1, music.width) }
-            ShapePath {
-                strokeWidth: -1
-                fillGradient: RadialGradient {
-                    centerX: music.width / 2
-                    centerY: music.width / 2
-                    focalX: centerX
-                    focalY: centerY
-                    centerRadius: music.width / 2
-                    GradientStop { position: 0.1; color: "transparent" }
-                    GradientStop { position: 0.8; color: palette.window }
-                }
-                PathRectangle { width: music.width; height: music.width }
-            }
-        }
     }
 
     Column {

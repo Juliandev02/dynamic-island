@@ -64,9 +64,9 @@ Item {
         running: false
         from: 0
         to: 1
-        duration: 480
-        easing.type: Easing.OutBack
-        easing.overshoot: 0.55
+        duration: 500
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.22, 0.96, 0.36, 1.0, 1.0, 1.0]
     }
     FrameAnimation {
         running: flyer.visible

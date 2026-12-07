@@ -10,7 +10,30 @@ Item {
     property bool shown: false
     // Keeps the last alert on screen while the pill fades back.
     property var a: ({ kind: "" })
-    onAlertChanged: if (alert) a = alert
+    // Normalized 0..1 level for volume/brightness: snaps immediately on open so the bar never
+    // starts at the left edge and jumps while the island expands, and springs smoothly on updates.
+    property real levelFraction: 0
+    property bool levelAnimate: false
+    Behavior on levelFraction {
+        enabled: view.levelAnimate
+        NumberAnimation {
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
+    }
+    onAlertChanged: {
+        if (!alert)
+            return
+        const isLevel = alert.kind === "volume" || alert.kind === "brightness"
+        const wasSameLevel = view.opacity > 0.05 && isLevel && a.kind === alert.kind
+        a = alert
+        if (isLevel) {
+            const next = Math.min(1, Math.max(0, (alert.value || 0) / 100))
+            levelAnimate = wasSameLevel
+            levelFraction = next
+            levelAnimate = true
+        }
+    }
     // A notification's action button, by its key.
     signal buttonClicked(string key)
     readonly property bool hasButtons: a.kind === "notification" && !!a.buttons && a.buttons.length > 0
@@ -19,11 +42,28 @@ Item {
     clip: true
     opacity: shown ? 1 : 0
     visible: opacity > 0
+    scale: shown ? 1.0 : 0.96
     Behavior on opacity {
         SequentialAnimation {
-            PauseAnimation { duration: view.shown ? 80 : 0 }
+            PauseAnimation { duration: view.shown ? 60 : 0 }
             NumberAnimation {
-                duration: view.shown ? 220 : 120
+                duration: view.shown ? 240 : 140
+                easing.type: view.shown ? Easing.OutCubic : Easing.OutQuad
+            }
+        }
+    }
+    Behavior on scale {
+        NumberAnimation {
+            duration: view.shown ? 320 : 150
+            easing.type: view.shown ? Easing.BezierSpline : Easing.OutQuad
+            easing.bezierCurve: [0.22, 0.96, 0.36, 1.0, 1.0, 1.0]
+        }
+    }
+    transform: Translate {
+        y: view.shown ? 0 : -2
+        Behavior on y {
+            NumberAnimation {
+                duration: view.shown ? 300 : 150
                 easing.type: view.shown ? Easing.OutCubic : Easing.OutQuad
             }
         }
@@ -45,17 +85,18 @@ Item {
             isMask: true
         }
         Rectangle {
+            objectName: "alertLevelTrack"
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 16 - levelText.width - 2 * parent.spacing
+            width: Math.max(0, parent.width - 16 - levelText.width - 2 * parent.spacing)
             height: 6
             radius: 3
             color: palette.button
             Rectangle {
-                width: parent.width * Math.min(1, Math.max(0, (view.a.value || 0) / 100))
+                objectName: "alertLevelFill"
+                width: parent.width * view.levelFraction
                 height: parent.height
                 radius: 3
                 color: view.a.muted ? palette.mid : palette.windowText
-                Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             }
         }
         Text {
@@ -256,6 +297,42 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: !view.a.plugged ? I18n.t("On battery") : view.a.value >= 100 ? I18n.t("Plugged in, full") : I18n.t("Charging")
+            color: palette.placeholderText
+            font.pixelSize: 12
+        }
+    }
+
+    Row {
+        objectName: "powerProfileAlert"
+        visible: view.a.kind === "powerprofile"
+        anchors.centerIn: parent
+        spacing: 8
+        Kirigami.Icon {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16
+            height: 16
+            source: view.a.profile === "power-saver" ? "battery-profile-powersave-symbolic"
+                  : view.a.profile === "performance" ? "battery-profile-performance-symbolic"
+                  : "battery-profile-balanced-symbolic"
+            fallback: "battery-good-symbolic"
+            color: view.a.profile === "power-saver" ? "#30d158"
+                 : view.a.profile === "performance" ? "#ff9f0a"
+                 : palette.windowText
+            isMask: true
+        }
+        Text {
+            objectName: "powerProfileAlertText"
+            anchors.verticalCenter: parent.verticalCenter
+            text: view.a.profile === "power-saver" ? I18n.t("Power Saver")
+                : view.a.profile === "performance" ? I18n.t("Performance")
+                : I18n.t("Balanced")
+            color: palette.windowText
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: I18n.t("Power profile")
             color: palette.placeholderText
             font.pixelSize: 12
         }

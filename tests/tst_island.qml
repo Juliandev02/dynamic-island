@@ -142,6 +142,25 @@ Item {
             tryCompare(split, "visible", false)
         }
 
+        function test_charging_split_pill_during_music() {
+            const { island } = make({})
+            island.battery = 68
+            island.batteryWatts = 45
+            island.charging = true
+            const left = findChild(island, "chargingSplitBubble")
+            tryCompare(left, "visible", true)
+            compare(findChild(island, "chargingSplitText").text, "68%")
+            tryVerify(() => left.x < 0)
+            // Works symmetrically alongside a right-side activity Split-Pill.
+            island.jobs = jobsOf(1)
+            const right = findChild(island, "splitBubble")
+            tryCompare(right, "visible", true)
+            verify(left.visible && right.visible)
+            // Unplugging hides the left charging Split-Pill cleanly.
+            island.charging = false
+            tryCompare(left, "visible", false)
+        }
+
         function test_input_rect_follows_position() {
             const holder = createTemporaryObject(centeredComp, stage)
             const island = holder.island
@@ -1498,6 +1517,27 @@ Item {
             compare(findChild(island, "capsLockAlertText").text, "Caps Lock on")
             island.showAlert({ kind: "capslock", on: false }, 3000)
             compare(findChild(island, "capsLockAlertText").text, "Caps Lock off")
+        }
+
+        function test_powerprofile_alert() {
+            const { island } = make(null)
+            island.showAlert({ kind: "powerprofile", profile: "power-saver" }, 3000)
+            tryCompare(findChild(island, "powerProfileAlert"), "visible", true)
+            compare(findChild(island, "powerProfileAlertText").text, "Power Saver")
+            island.showAlert({ kind: "powerprofile", profile: "balanced" }, 3000)
+            compare(findChild(island, "powerProfileAlertText").text, "Balanced")
+            island.showAlert({ kind: "powerprofile", profile: "performance" }, 3000)
+            compare(findChild(island, "powerProfileAlertText").text, "Performance")
+        }
+
+        function test_volume_alert_fill_matches_immediately() {
+            const { island } = make(null)
+            island.showAlert({ kind: "volume", value: 60, muted: false }, 3000)
+            const track = findChild(island, "alertLevelTrack")
+            const fill = findChild(island, "alertLevelFill")
+            verify(track && fill)
+            // Fill bar must already match 60% of the track right away, never starting from 0.
+            verify(Math.abs(fill.width - track.width * 0.6) < 0.5)
         }
 
         function test_numlock_alert() {

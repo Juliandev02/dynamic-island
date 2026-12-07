@@ -43,12 +43,13 @@ Window {
         })
     }
     function updateInputRegion() {
-        InputRegion.set(root, island.inputRect, island.splitInputRect)
+        InputRegion.set(root, island.inputRect, island.splitInputRect, island.chargingSplitInputRect)
         updateBlur()
     }
     function updateBlur() {
-        InputRegion.setBlur(root, island.inputRect, island.blurRadius, island.blurBehind && island.translucent && island.height > 0.5,
-                            island.splitInputRect, island.splitBlurRadius)
+        InputRegion.setBlur(root, island.blurRect, island.blurRadius, island.blurBehind && island.translucent && island.height > 0.5,
+                            island.splitBlurRect, island.splitBlurRadius,
+                            island.chargingSplitBlurRect, island.chargingSplitBlurRadius)
     }
 
     Prefs {
@@ -469,7 +470,11 @@ Window {
             calendarSource.refreshIfStale()
         }
         onInputRectChanged: root.scheduleInputRegionUpdate()
+        onBlurRectChanged: root.scheduleInputRegionUpdate()
         onSplitInputRectChanged: root.scheduleInputRegionUpdate()
+        onSplitBlurRectChanged: root.scheduleInputRegionUpdate()
+        onChargingSplitInputRectChanged: root.scheduleInputRegionUpdate()
+        onChargingSplitBlurRectChanged: root.scheduleInputRegionUpdate()
         coveredByFullScreen: fullScreen.active
         onWantsFrontChanged: InputRegion.setLayer(root, wantsFront)
     }
@@ -560,6 +565,10 @@ Window {
             root.alert({ kind: "color", value: hex }, 2500)
         }
         function onBrightnessChanged(percent) { root.showLevel("brightness", percent, false) }
+        function onPowerProfileChanged(profile) {
+            if (root.levelsReady && prefs.show.levels && !island.open)
+                root.alert({ kind: "powerprofile", profile: profile }, 2000)
+        }
     }
 
     Component.onCompleted: {

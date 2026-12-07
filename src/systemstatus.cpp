@@ -71,6 +71,18 @@ SystemStatus::SystemStatus(QObject *parent)
     QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.ScreenBrightness"), QStringLiteral("/org/kde/ScreenBrightness"),
                                           QStringLiteral("org.kde.ScreenBrightness"), QStringLiteral("BrightnessChanged"), this,
                                           SLOT(onBrightnessChanged(QString, int, QString, QString)));
+    // Power profile changes (e.g. Plasma's Super+B shortcut): listen on both power-profiles-daemon
+    // bus names and PowerDevil's session signal; applyPowerProfile() deduplicates by current value.
+    QDBusConnection::systemBus().connect(QStringLiteral("net.hadess.PowerProfiles"), QStringLiteral("/net/hadess/PowerProfiles"),
+                                         QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"), this,
+                                         SLOT(onPowerProfilePropertiesChanged(QString, QVariantMap, QStringList)));
+    QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.UPower.PowerProfiles"), QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
+                                         QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"), this,
+                                         SLOT(onPowerProfilePropertiesChanged(QString, QVariantMap, QStringList)));
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.Solid.PowerManagement"),
+                                          QStringLiteral("/org/kde/Solid/PowerManagement/Actions/PowerProfile"),
+                                          QStringLiteral("org.kde.Solid.PowerManagement.Actions.PowerProfile"),
+                                          QStringLiteral("currentProfileChanged"), this, SLOT(onKdePowerProfileChanged(QString)));
 
     auto *idle = KIdleTime::instance();
     idle->addIdleTimeout(60 * 1000);
@@ -504,6 +516,37 @@ void SystemStatus::toggleNightColor()
     QTimer::singleShot(250, this, &SystemStatus::readNightColor);
 }
 
+QString SystemStatus::parsePowerProfileChange(const QVariantMap &changed)
+{
+    const auto it = changed.constFind(QStringLiteral("ActiveProfile"));
+    if (it == changed.cend())
+        return QString();
+    if (it->canConvert<QDBusVariant>())
+        return it->value<QDBusVariant>().variant().toString().trimmed();
+    return it->toString().trimmed();
+}
+
+void SystemStatus::applyPowerProfile(const QString &profile, bool announce)
+{
+    const QString p = profile.trimmed();
+    if (p.isEmpty() || p == m_powerProfile)
+        return;
+    m_powerProfile = p;
+    Q_EMIT changed();
+    if (announce)
+        Q_EMIT powerProfileChanged(m_powerProfile);
+}
+
+void SystemStatus::onPowerProfilePropertiesChanged(const QString &, const QVariantMap &changed, const QStringList &)
+{
+    applyPowerProfile(parsePowerProfileChange(changed), true);
+}
+
+void SystemStatus::onKdePowerProfileChanged(const QString &profile)
+{
+    applyPowerProfile(profile, true);
+}
+
 void SystemStatus::readPowerProfile()
 {
     auto get = QDBusMessage::createMethodCall(QStringLiteral("net.hadess.PowerProfiles"), QStringLiteral("/net/hadess/PowerProfiles"),
@@ -511,12 +554,16 @@ void SystemStatus::readPowerProfile()
     get << QStringLiteral("net.hadess.PowerProfiles") << QStringLiteral("ActiveProfile");
     callAsync(this, get, [this](const QDBusMessage &reply) {
         if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
-            const QString profile = reply.arguments().first().value<QDBusVariant>().variant().toString();
-            if (profile != m_powerProfile) {
-                m_powerProfile = profile;
-                Q_EMIT changed();
-            }
+            applyPowerProfile(reply.arguments().first().value<QDBusVariant>().variant().toString(), false);
+            return;
         }
+        auto upower = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.UPower.PowerProfiles"), QStringLiteral("/org/freedesktop/UPower/PowerProfiles"),
+                                                     QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+        upower << QStringLiteral("org.freedesktop.UPower.PowerProfiles") << QStringLiteral("ActiveProfile");
+        callAsync(this, upower, [this](const QDBusMessage &r) {
+            if (r.type() == QDBusMessage::ReplyMessage && !r.arguments().isEmpty())
+                applyPowerProfile(r.arguments().first().value<QDBusVariant>().variant().toString(), false);
+        }, QDBusConnection::systemBus());
     }, QDBusConnection::systemBus());
 }
 

@@ -915,7 +915,8 @@ function fullScreenAllowed(a, f) {
     case "volume":
     case "brightness":
     case "capslock":
-    case "numlock": return !!f.levels
+    case "numlock":
+    case "powerprofile": return !!f.levels
     case "job": return !!f.jobs
     case "privacy": return !!f.privacy
     case "device": return !!f.devices

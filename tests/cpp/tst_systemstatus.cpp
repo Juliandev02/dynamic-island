@@ -23,6 +23,14 @@ private Q_SLOTS:
         QVERIFY(SystemStatus::isChargerChange({{QStringLiteral("OnBattery"), false}}));
     }
 
+    void testParsePowerProfileChange()
+    {
+        QCOMPARE(SystemStatus::parsePowerProfileChange({{QStringLiteral("ActiveProfile"), QStringLiteral("performance")}}), QStringLiteral("performance"));
+        QCOMPARE(SystemStatus::parsePowerProfileChange({{QStringLiteral("ActiveProfile"), QStringLiteral("power-saver")}}), QStringLiteral("power-saver"));
+        QCOMPARE(SystemStatus::parsePowerProfileChange({{QStringLiteral("PerformanceDegraded"), QStringLiteral("lap-detected")}}), QString());
+        QCOMPARE(SystemStatus::parsePowerProfileChange({}), QString());
+    }
+
     void testParseNmcli()
     {
         QCOMPARE(SystemStatus::parseNmcliRadio(QStringLiteral("enabled\n")), true);

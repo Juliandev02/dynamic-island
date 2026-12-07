@@ -50,8 +50,8 @@ Item {
     palette.button: theme.button
     palette.dark: theme.dark
     palette.brightText: theme.brightText
-    // What the window's blur should cover: the island's shape while it's visible.
-    readonly property real blurRadius: notch.r
+    // What the window's blur should cover: the island's visual shape including press scale.
+    readonly property real blurRadius: notch.r * scale
     // The speakers' level (0..1) for the bars, or -1; wantsLevel says when it's needed.
     property real audioLevel: -1
     readonly property bool wantsLevel: playing && mode === "compact" && activity === "music"
@@ -161,6 +161,8 @@ Item {
     readonly property bool showChargingChip: mode === "idle" && idleMode === "glances" && charging && battery >= 0 && batteryWatts > 0.5
     readonly property bool chargingPeek: showChargingChip && hovered
     readonly property real chargingChipWidth: showChargingChip && !chargingPeek ? chargingChip.width + 8 : 0
+    // Dedicated left-side Split-Pill for live charging status while another activity (music, timer, …) occupies the main pill.
+    readonly property bool showChargingSplitPill: mode === "compact" && !tucked && charging && battery >= 0 && (battery < 100 || batteryWatts > 0.5)
     // "glances", "animation" or "nothing".
     property string idleMode: "glances"
     property var glances: ({ events: true, battery: true, time: true, weather: true, updates: false, todo: true })
@@ -363,48 +365,67 @@ Item {
     readonly property bool wantsFront: coveredByFullScreen && (open || alert !== null || height > 0.5)
     // Where the island sits in its parent; the window's input region must track position too, not just size.
     readonly property rect inputRect: Qt.rect(x, y, width, height)
+    // Visual bounds accounting for scale (e.g. press squish), so KWin's blur never peeks out at the edges.
+    readonly property rect blurRect: Qt.rect(x + width * (1 - scale) / 2, y + height * (1 - scale) / 2, width * scale, height * scale)
     readonly property rect splitInputRect: showSplitPill ? Qt.rect(x + splitBubble.x, y + splitBubble.y, splitBubble.width, splitBubble.height) : Qt.rect(0, 0, 0, 0)
-    readonly property real splitBlurRadius: splitBubble.radius
+    readonly property rect splitBlurRect: showSplitPill ? Qt.rect(
+        x + splitBubble.x + splitBubble.width * (1 - splitBubble.scale) / 2,
+        y + splitBubble.y + splitBubble.height * (1 - splitBubble.scale) / 2,
+        splitBubble.width * splitBubble.scale,
+        splitBubble.height * splitBubble.scale
+    ) : Qt.rect(0, 0, 0, 0)
+    readonly property real splitBlurRadius: splitBubble.radius * splitBubble.scale
+    readonly property rect chargingSplitInputRect: showChargingSplitPill ? Qt.rect(x + chargingSplitBubble.x, y + chargingSplitBubble.y, chargingSplitBubble.width, chargingSplitBubble.height) : Qt.rect(0, 0, 0, 0)
+    readonly property rect chargingSplitBlurRect: showChargingSplitPill ? Qt.rect(
+        x + chargingSplitBubble.x + chargingSplitBubble.width * (1 - chargingSplitBubble.scale) / 2,
+        y + chargingSplitBubble.y + chargingSplitBubble.height * (1 - chargingSplitBubble.scale) / 2,
+        chargingSplitBubble.width * chargingSplitBubble.scale,
+        chargingSplitBubble.height * chargingSplitBubble.scale
+    ) : Qt.rect(0, 0, 0, 0)
+    readonly property real chargingSplitBlurRadius: chargingSplitBubble.radius * chargingSplitBubble.scale
 
     width: size.w
     height: size.h
     // Tucked behind a full-screen app the pill is a zero-height sliver; its contents mustn't spill out.
     clip: tucked
 
-    // Shared iOS-like spring motion: lively organic bounce when expanding, gentle tactile settle when shrinking.
-    // animationScale multiplies all transition durations (0 = instant, 1 = default).
+    // Silky Apple/Pixel-style fluid easing: calm launch with a barely-perceptible 1.5% cushion
+    // on expand and a pure smooth deceleration on shrink — no rubbery bounce or hectic snap.
     property real animationScale: 1.0
-    readonly property var fluidCurve: [0.22, 1.0, 0.36, 1.0, 1.0, 1.0]
-    readonly property int morphDuration: Math.max(0, Math.round(500 * animationScale))
-    readonly property int tuckDuration: Math.max(0, Math.round(340 * animationScale))
-    readonly property int lyricDuration: Math.max(0, Math.round(340 * animationScale))
-    readonly property real springOvershoot: (size.w >= width && size.h >= height) ? 0.72 : 0.32
+    readonly property var fluidCurve: [0.22, 0.96, 0.36, 1.0, 1.0, 1.0]
+    readonly property var smoothExpandCurve: [
+        0.26, 0.92, 0.38, 1.015, 0.62, 1.015,
+        0.78, 1.015, 0.88, 1.0, 1.0, 1.0
+    ]
+    readonly property bool expanding: size.w >= width && size.h >= height
+    readonly property var morphCurve: expanding ? smoothExpandCurve : fluidCurve
+    readonly property int morphDuration: Math.max(0, Math.round((expanding ? 520 : 440) * animationScale))
+    readonly property int tuckDuration: Math.max(0, Math.round(360 * animationScale))
+    readonly property int lyricDuration: Math.max(0, Math.round(380 * animationScale))
 
-    // Subtle iOS-style press squish on the closed pill.
-    scale: !open && pillMouse.pressed ? 0.965 : 1.0
+    // Gentle press squish on the closed pill.
+    scale: !open && pillMouse.pressed ? 0.97 : 1.0
     Behavior on scale {
         NumberAnimation {
-            duration: Math.max(0, Math.round((pillMouse.pressed ? 110 : 380) * island.animationScale))
-            easing.type: pillMouse.pressed ? Easing.OutQuad : Easing.OutBack
-            easing.overshoot: 0.9
+            duration: Math.max(0, Math.round((pillMouse.pressed ? 120 : 340) * island.animationScale))
+            easing.type: pillMouse.pressed ? Easing.OutQuad : Easing.BezierSpline
+            easing.bezierCurve: island.fluidCurve
         }
     }
 
-    // Folding away glides cleanly without overshoot; lyric width settles smoothly; state morphs use
-    // an iOS-style spring so width, height and corner radii always bounce in lockstep.
+    // Width, height and corner radii share the exact same fluid curve and duration so they move in lockstep.
     Behavior on width {
         NumberAnimation {
             duration: island.showsLyricLine ? island.lyricDuration : (island.tucked ? island.tuckDuration : island.morphDuration)
-            easing.type: island.showsLyricLine ? Easing.BezierSpline : (island.tucked ? Easing.InOutCubic : Easing.OutBack)
-            easing.bezierCurve: island.fluidCurve
-            easing.overshoot: island.springOvershoot
+            easing.type: island.tucked ? Easing.InOutCubic : Easing.BezierSpline
+            easing.bezierCurve: island.showsLyricLine ? island.fluidCurve : island.morphCurve
         }
     }
     Behavior on height {
         NumberAnimation {
             duration: island.tucked ? island.tuckDuration : island.morphDuration
-            easing.type: island.tucked ? Easing.InOutCubic : Easing.OutBack
-            easing.overshoot: island.springOvershoot
+            easing.type: island.tucked ? Easing.InOutCubic : Easing.BezierSpline
+            easing.bezierCurve: island.morphCurve
         }
     }
 
@@ -499,21 +520,27 @@ Item {
         objectName: "islandShape"
         // 0 is notch, 1 is pill.
         property real p: island.pill ? 1 : 0
-        Behavior on p { NumberAnimation { duration: Math.max(0, Math.round(520 * island.animationScale)); easing.type: Easing.OutBack; easing.overshoot: 0.55 } }
+        Behavior on p {
+            NumberAnimation {
+                duration: Math.max(0, Math.round(520 * island.animationScale))
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: island.fluidCurve
+            }
+        }
         property real notchR: island.size.r
         property real pillR: Math.min(island.size.h / 2, Math.max(island.size.r, island.barHeight / 2))
         Behavior on notchR {
             NumberAnimation {
                 duration: island.tucked ? island.tuckDuration : island.morphDuration
-                easing.type: island.tucked ? Easing.InOutCubic : Easing.OutBack
-                easing.overshoot: island.springOvershoot
+                easing.type: island.tucked ? Easing.InOutCubic : Easing.BezierSpline
+                easing.bezierCurve: island.morphCurve
             }
         }
         Behavior on pillR {
             NumberAnimation {
                 duration: island.tucked ? island.tuckDuration : island.morphDuration
-                easing.type: island.tucked ? Easing.InOutCubic : Easing.OutBack
-                easing.overshoot: island.springOvershoot
+                easing.type: island.tucked ? Easing.InOutCubic : Easing.BezierSpline
+                easing.bezierCurve: island.morphCurve
             }
         }
         readonly property real r: notchR + (pillR - notchR) * p
@@ -1646,6 +1673,67 @@ Item {
         }
     }
 
+    // Dedicated left-side priority Split-Pill showing live charging status alongside music/timer/jobs.
+    Rectangle {
+        id: chargingSplitBubble
+        objectName: "chargingSplitBubble"
+        z: -1
+        y: 0
+        height: island.barHeight
+        width: Math.max(height, chargingSplitContent.implicitWidth + 14)
+        radius: height / 2
+        property real detach: island.showChargingSplitPill ? 1 : 0
+        Behavior on detach {
+            NumberAnimation {
+                duration: Math.max(0, Math.round((island.showChargingSplitPill ? 460 : 320) * island.animationScale))
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: island.showChargingSplitPill ? island.smoothExpandCurve : island.fluidCurve
+            }
+        }
+        x: -(width + 8) * detach
+        opacity: island.showChargingSplitPill ? 1 : 0
+        scale: island.showChargingSplitPill ? 1.0 : 0.72
+        visible: opacity > 0.01
+        color: Qt.rgba(island.palette.window.r, island.palette.window.g, island.palette.window.b, island.fillOpacity)
+        border.width: island.lightLook || chargingSplitArea.containsMouse ? 1 : 1
+        border.color: chargingSplitArea.containsMouse ? Qt.rgba(0.19, 0.82, 0.35, 0.55) : Qt.rgba(0.19, 0.82, 0.35, 0.30)
+
+        Behavior on opacity { NumberAnimation { duration: Math.max(0, Math.round(260 * island.animationScale)); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Math.max(0, Math.round((island.showChargingSplitPill ? 460 : 320) * island.animationScale)); easing.type: Easing.BezierSpline; easing.bezierCurve: island.fluidCurve } }
+
+        Row {
+            id: chargingSplitContent
+            anchors.centerIn: parent
+            spacing: 4
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "⚡"
+                color: "#30d158"
+                font.pixelSize: 11
+            }
+            Text {
+                objectName: "chargingSplitText"
+                anchors.verticalCenter: parent.verticalCenter
+                text: island.battery + "%"
+                color: "#30d158"
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
+            }
+        }
+
+        MouseArea {
+            id: chargingSplitArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: island.open = true
+        }
+        QQC.ToolTip.visible: chargingSplitArea.containsMouse
+        QQC.ToolTip.text: L.batteryTooltip(island.battery, island.batteryState, island.batteryMinutes, island.batteryWatts)
+        QQC.ToolTip.delay: 300
+    }
+
     // iOS-style detached Split-Pill satellite bubble on the right when 2+ activities run simultaneously.
     Rectangle {
         id: splitBubble
@@ -1655,7 +1743,18 @@ Item {
         height: island.barHeight
         width: Math.max(height, splitContent.implicitWidth + 16)
         radius: height / 2
-        x: island.showSplitPill ? island.width + 8 : island.width - width
+        // Normalized detach progress (0 = tucked inside right edge, 1 = 8 px outside). Animating
+        // this instead of `x` keeps the bubble locked to `island.width` whenever the main pill
+        // resizes (e.g. for lyrics), instead of restarting a 500 ms animation on every frame.
+        property real detach: island.showSplitPill ? 1 : 0
+        Behavior on detach {
+            NumberAnimation {
+                duration: Math.max(0, Math.round((island.showSplitPill ? 460 : 320) * island.animationScale))
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: island.showSplitPill ? island.smoothExpandCurve : island.fluidCurve
+            }
+        }
+        x: (island.width - width) + (width + 8) * detach
         opacity: island.showSplitPill ? 1 : 0
         scale: island.showSplitPill ? 1.0 : 0.72
         visible: opacity > 0.01
@@ -1663,9 +1762,8 @@ Item {
         border.width: island.lightLook || splitArea.containsMouse ? 1 : 0
         border.color: splitArea.containsMouse ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.25) : Qt.rgba(0, 0, 0, 0.14)
 
-        Behavior on x { NumberAnimation { duration: island.morphDuration; easing.type: Easing.OutBack; easing.overshoot: 0.9 } }
         Behavior on opacity { NumberAnimation { duration: Math.max(0, Math.round(260 * island.animationScale)); easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: island.morphDuration; easing.type: Easing.OutBack; easing.overshoot: 1.0 } }
+        Behavior on scale { NumberAnimation { duration: Math.max(0, Math.round((island.showSplitPill ? 460 : 320) * island.animationScale)); easing.type: Easing.BezierSpline; easing.bezierCurve: island.fluidCurve } }
 
         Row {
             id: splitContent
@@ -1933,6 +2031,14 @@ Item {
         visible: island.open
         clip: true
         opacity: 0
+        scale: island.open ? 1.0 : 0.97
+        Behavior on scale {
+            NumberAnimation {
+                duration: Math.max(0, Math.round(380 * island.animationScale))
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: island.fluidCurve
+            }
+        }
         onLoaded: {
             if (!island.open)
                 return
