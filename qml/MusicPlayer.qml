@@ -275,6 +275,8 @@ Item {
                 height: 54
                 radius: 27
                 color: playArea.pressed ? palette.text : palette.windowText
+                scale: playArea.pressed ? 0.92 : playArea.containsMouse ? 1.05 : 1.0
+                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Kirigami.Icon {
                     anchors.centerIn: parent
                     width: 24
@@ -286,6 +288,8 @@ Item {
                 MouseArea {
                     id: playArea
                     anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: music.player.PlayPause()
                 }
             }

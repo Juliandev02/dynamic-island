@@ -261,6 +261,8 @@ Item {
                     height: modelData.divider ? 16 : 30
                     anchors.verticalCenter: parent.verticalCenter
                     radius: modelData.divider ? 0 : 15
+                    scale: !modelData.divider && tabArea.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     color: modelData.divider ? palette.button
                          : lit ? palette.button
                          : tabArea.containsMouse && !selected ? palette.alternateBase
@@ -277,6 +279,7 @@ Item {
                             height: 15
                             source: modelData.icon || ""
                             color: selected || tabArea.containsMouse || (modelData.key === "more" && panel.menuOpen) ? palette.windowText : palette.placeholderText
+                            Behavior on color { ColorAnimation { duration: 160 } }
                             isMask: true
                         }
                         Text {

@@ -204,7 +204,10 @@ Row {
         width: 30
         height: 30
         radius: 15
-        color: on ? palette.accent : palette.base
+        color: on ? palette.accent : area.containsMouse ? palette.alternateBase : palette.base
+        scale: area.pressed ? 0.92 : area.containsMouse ? 1.07 : 1.0
+        Behavior on color { ColorAnimation { duration: 180 } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         Kirigami.Icon {
             anchors.centerIn: parent
@@ -212,6 +215,7 @@ Row {
             height: 15
             source: button.iconName
             color: parent.on ? "#ffffff" : palette.windowText
+            Behavior on color { ColorAnimation { duration: 180 } }
             isMask: true
         }
         Rectangle {

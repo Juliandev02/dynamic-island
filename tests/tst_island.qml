@@ -161,6 +161,17 @@ Item {
             tryCompare(left, "visible", false)
         }
 
+        function test_bt_low_split_pill_during_music() {
+            const { island } = make({})
+            island.btDevices = [{ name: "AirPods Pro", battery: 12, icon: "audio-headphones" }]
+            const left = findChild(island, "chargingSplitBubble")
+            tryCompare(left, "visible", true)
+            compare(findChild(island, "chargingSplitText").text, "12%")
+            // Once battery recovers above 15%, the low-battery pill disappears.
+            island.btDevices = [{ name: "AirPods Pro", battery: 80, icon: "audio-headphones" }]
+            tryCompare(left, "visible", false)
+        }
+
         function test_input_rect_follows_position() {
             const holder = createTemporaryObject(centeredComp, stage)
             const island = holder.island

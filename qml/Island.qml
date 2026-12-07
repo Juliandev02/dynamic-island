@@ -161,8 +161,12 @@ Item {
     readonly property bool showChargingChip: mode === "idle" && idleMode === "glances" && charging && battery >= 0 && batteryWatts > 0.5
     readonly property bool chargingPeek: showChargingChip && hovered
     readonly property real chargingChipWidth: showChargingChip && !chargingPeek ? chargingChip.width + 8 : 0
-    // Dedicated left-side Split-Pill for live charging status while another activity (music, timer, …) occupies the main pill.
-    readonly property bool showChargingSplitPill: mode === "compact" && !tucked && charging && battery >= 0 && (battery < 100 || batteryWatts > 0.5)
+    // Dedicated left-side Split-Pill while another activity (music, timer, …) occupies the main pill:
+    // low Bluetooth battery (≤ 15%) takes priority as a warning; otherwise live charging status.
+    readonly property var lowBtDevice: L.lowDevice(btDevices)
+    readonly property bool showBtLowSplit: mode === "compact" && !tucked && lowBtDevice !== null
+    readonly property bool showChargingSplit: mode === "compact" && !tucked && !showBtLowSplit && charging && battery >= 0 && (battery < 100 || batteryWatts > 0.5)
+    readonly property bool showChargingSplitPill: showBtLowSplit || showChargingSplit
     // "glances", "animation" or "nothing".
     property string idleMode: "glances"
     property var glances: ({ events: true, battery: true, time: true, weather: true, updates: false, todo: true })
@@ -560,10 +564,12 @@ Item {
         ShapePath {
             objectName: "islandFill"
             fillColor: Qt.rgba(island.palette.window.r, island.palette.window.g, island.palette.window.b, island.fillOpacity)
-            // A thin edge in the cover's colour while the music turn shows; a faint one in the light theme.
+            // A thin edge in the cover's colour while the music turn shows; a subtle glass rim-light when translucent, or a faint edge in light mode.
             readonly property bool tintEdge: island.coverTinted && island.musicShown
-            strokeWidth: tintEdge || island.lightLook ? 1 : -1
-            strokeColor: tintEdge ? Qt.rgba(island.coverTint.r, island.coverTint.g, island.coverTint.b, 0.55) : Qt.rgba(0, 0, 0, 0.14)
+            strokeWidth: tintEdge || island.lightLook || island.translucent ? 1 : -1
+            strokeColor: tintEdge ? Qt.rgba(island.coverTint.r, island.coverTint.g, island.coverTint.b, 0.55)
+                       : island.lightLook ? Qt.rgba(0, 0, 0, 0.14)
+                       : Qt.rgba(1, 1, 1, 0.14)
             startX: notch.safeTopR - notch.safeEar; startY: 0
             PathLine { x: island.width + notch.safeEar - notch.safeTopR; y: 0 }
             PathArc { x: island.width; y: notch.safeCorner; radiusX: notch.safeCorner; radiusY: notch.safeCorner; direction: notch.turn }
@@ -1673,7 +1679,7 @@ Item {
         }
     }
 
-    // Dedicated left-side priority Split-Pill showing live charging status alongside music/timer/jobs.
+    // Dedicated left-side priority Split-Pill: low Bluetooth battery (≤ 15%) or live charging status alongside music/timer/jobs.
     Rectangle {
         id: chargingSplitBubble
         objectName: "chargingSplitBubble"
@@ -1695,8 +1701,11 @@ Item {
         scale: island.showChargingSplitPill ? 1.0 : 0.72
         visible: opacity > 0.01
         color: Qt.rgba(island.palette.window.r, island.palette.window.g, island.palette.window.b, island.fillOpacity)
-        border.width: island.lightLook || chargingSplitArea.containsMouse ? 1 : 1
-        border.color: chargingSplitArea.containsMouse ? Qt.rgba(0.19, 0.82, 0.35, 0.55) : Qt.rgba(0.19, 0.82, 0.35, 0.30)
+        border.width: 1
+        border.color: island.showBtLowSplit
+            ? (chargingSplitArea.containsMouse ? Qt.rgba(1.0, 0.42, 0.42, 0.65) : Qt.rgba(1.0, 0.42, 0.42, 0.38))
+            : (chargingSplitArea.containsMouse ? Qt.rgba(0.19, 0.82, 0.35, 0.55) : Qt.rgba(0.19, 0.82, 0.35, 0.30))
+        Behavior on border.color { ColorAnimation { duration: 180 } }
 
         Behavior on opacity { NumberAnimation { duration: Math.max(0, Math.round(260 * island.animationScale)); easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: Math.max(0, Math.round((island.showChargingSplitPill ? 460 : 320) * island.animationScale)); easing.type: Easing.BezierSpline; easing.bezierCurve: island.fluidCurve } }
@@ -1705,7 +1714,18 @@ Item {
             id: chargingSplitContent
             anchors.centerIn: parent
             spacing: 4
+            Kirigami.Icon {
+                visible: island.showBtLowSplit
+                anchors.verticalCenter: parent.verticalCenter
+                width: 13
+                height: 13
+                source: island.lowBtDevice ? ((island.lowBtDevice.icon || "preferences-system-bluetooth") + "-symbolic") : "preferences-system-bluetooth"
+                fallback: "preferences-system-bluetooth"
+                color: "#ff6b6b"
+                isMask: true
+            }
             Text {
+                visible: !island.showBtLowSplit
                 anchors.verticalCenter: parent.verticalCenter
                 text: "⚡"
                 color: "#30d158"
@@ -1714,8 +1734,8 @@ Item {
             Text {
                 objectName: "chargingSplitText"
                 anchors.verticalCenter: parent.verticalCenter
-                text: island.battery + "%"
-                color: "#30d158"
+                text: island.showBtLowSplit && island.lowBtDevice ? island.lowBtDevice.battery + "%" : island.battery + "%"
+                color: island.showBtLowSplit ? "#ff8a8a" : "#30d158"
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
                 font.features: { "tnum": 1 }
@@ -1730,7 +1750,9 @@ Item {
             onClicked: island.open = true
         }
         QQC.ToolTip.visible: chargingSplitArea.containsMouse
-        QQC.ToolTip.text: L.batteryTooltip(island.battery, island.batteryState, island.batteryMinutes, island.batteryWatts)
+        QQC.ToolTip.text: island.showBtLowSplit && island.lowBtDevice
+            ? island.lowBtDevice.name + " · " + island.lowBtDevice.battery + "%"
+            : L.batteryTooltip(island.battery, island.batteryState, island.batteryMinutes, island.batteryWatts)
         QQC.ToolTip.delay: 300
     }
 
@@ -1759,8 +1781,11 @@ Item {
         scale: island.showSplitPill ? 1.0 : 0.72
         visible: opacity > 0.01
         color: Qt.rgba(island.palette.window.r, island.palette.window.g, island.palette.window.b, island.fillOpacity)
-        border.width: island.lightLook || splitArea.containsMouse ? 1 : 0
-        border.color: splitArea.containsMouse ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.25) : Qt.rgba(0, 0, 0, 0.14)
+        border.width: island.lightLook || island.translucent || splitArea.containsMouse ? 1 : 0
+        border.color: splitArea.containsMouse ? Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.25)
+                    : island.lightLook ? Qt.rgba(0, 0, 0, 0.14)
+                    : Qt.rgba(1, 1, 1, 0.14)
+        Behavior on border.color { ColorAnimation { duration: 180 } }
 
         Behavior on opacity { NumberAnimation { duration: Math.max(0, Math.round(260 * island.animationScale)); easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: Math.max(0, Math.round((island.showSplitPill ? 460 : 320) * island.animationScale)); easing.type: Easing.BezierSpline; easing.bezierCurve: island.fluidCurve } }
