@@ -11,10 +11,10 @@ QtObject {
         style: { look: "notch", accent: "#0a84ff", coverTint: true, liveBars: true, theme: "dark", translucent: false, color: "", opacity: -1 },
         shape: { height: 32, idleWidth: 180, compactWidth: 260, radius: 12, ears: 8 },
         behaviour: { cycleSeconds: 6, swipeHoldSeconds: 15, pausedMinutes: 5, openOnHover: false, coverLookup: true, lyrics: true, pillLyrics: true, lyricSourcesOff: [], animationSpeed: 100, language: "system", screen: "" },
-        weather: { city: "", latitude: 0, longitude: 0, fahrenheit: false },
+        weather: { city: "", country: "", latitude: 0, longitude: 0, fahrenheit: false },
         quickButtons: { hidden: [] },
         panel: { time: true, date: true },
-        show: { levels: true, notifications: true, privacy: true, devices: true, meetings: true, power: true, jobs: true, tasks: true },
+        show: { levels: true, notifications: true, privacy: true, devices: true, meetings: true, power: true, jobs: true, tasks: true, thermal: true },
         idle: { mode: "glances", events: true, battery: true, time: true, weather: true, updates: false, todo: true, animateOnHoverOnly: true },
         history: { save: true, days: 7, system: true, apps: true, others: true, off: [] },
         fullScreen: { levels: true, jobs: true, privacy: true, devices: true, power: true, allNotifications: false, urgent: [] }
@@ -93,6 +93,7 @@ QtObject {
         location: prefs.location
         category: "weather"
         property string city: prefs.defaults.weather.city
+        property string country: prefs.defaults.weather.country
         property real latitude: prefs.defaults.weather.latitude
         property real longitude: prefs.defaults.weather.longitude
         property bool fahrenheit: prefs.defaults.weather.fahrenheit
@@ -130,6 +131,7 @@ QtObject {
         property bool power: prefs.defaults.show.power
         property bool jobs: prefs.defaults.show.jobs
         property bool tasks: prefs.defaults.show.tasks
+        property bool thermal: prefs.defaults.show.thermal
     }
 
     // Notification history. off holds the keys of apps switched off. known is JSON text of the apps

@@ -23,7 +23,7 @@ TestCase {
         if (failing)
             done("network down", null)
         else
-            done(null, url.indexOf("geojs") >= 0 ? geo : url.indexOf("bigdatacloud") >= 0 ? place : forecast)
+            done(null, url.indexOf("geojs") >= 0 ? geo : url.indexOf("bigdatacloud") >= 0 ? place : url.indexOf("geocoding-api") >= 0 ? ({ results: [{ country_code: "ID" }] }) : forecast)
     }
 
     Component {
@@ -116,11 +116,40 @@ TestCase {
     }
 
     function test_override_skips_geo() {
-        const source = createTemporaryObject(sourceComp, tc, { override: { latitude: -7.25, longitude: 112.75, city: "Surabaya" } })
+        const source = createTemporaryObject(sourceComp, tc, { override: { latitude: -7.25, longitude: 112.75, city: "Surabaya", country: "ID" } })
         source.refresh()
         compare(requested.some(u => u.indexOf("geojs") >= 0), false)
         compare(source.city, "Surabaya")
+        compare(source.country, "ID")
         verify(requested[0].indexOf("latitude=-7.25") >= 0)
+    }
+
+    function test_located_carries_the_whole_place() {
+        geo = { city: "Bandung", country_code: "ID", latitude: "-6.9", longitude: "107.6" }
+        const a = createTemporaryObject(sourceComp, tc)
+        let got = null
+        a.located.connect((lat, lon, cc) => got = [lat, lon, cc])
+        a.refresh()
+        compare(got, [-6.9, 107.6, "ID"])
+    }
+
+    function test_override_without_country_looks_it_up() {
+        const a = createTemporaryObject(sourceComp, tc, { override: { latitude: -6.18, longitude: 106.63, city: "Tangerang" } })
+        a.refresh()
+        compare(a.country, "ID")
+        verify(requested.some(u => u.indexOf("geocoding-api.open-meteo.com") >= 0 && u.indexOf("Tangerang") >= 0))
+    }
+
+    function test_an_older_answer_arriving_late_is_ignored() {
+        const pending = []
+        const a = createTemporaryObject(sourceComp, tc, { fetch: (url, done) => pending.push({ url: url, done: done }) })
+        a.override = { latitude: 0, longitude: 0, city: "Tangerang", country: "ID" }
+        a.override = { latitude: -6.18, longitude: 106.63, city: "Tangerang", country: "ID" }
+        compare(pending.length, 2)
+        pending[1].done(null, forecast)
+        pending[0].done(null, forecast)
+        compare(a.latitude, -6.18)
+        compare(a.longitude, 106.63)
     }
 
     function test_fahrenheit_asks_for_fahrenheit() {
@@ -133,7 +162,7 @@ TestCase {
         const source = createTemporaryObject(sourceComp, tc)
         source.refresh()
         const before = requested.length
-        source.override = { latitude: 1, longitude: 2, city: "X" }
+        source.override = { latitude: 1, longitude: 2, city: "X", country: "ID" }
         compare(source.city, "X")
         source.fahrenheit = true
         compare(requested.length, before + 2)

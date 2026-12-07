@@ -172,6 +172,23 @@ Item {
             tryCompare(left, "visible", false)
         }
 
+        function test_thermal_load_badge() {
+            const { island } = make(null)
+            const badge = findChild(island, "thermalBadge")
+            compare(badge.visible, false)
+            island.cpuLoad = 92
+            compare(badge.visible, true)
+            compare(findChild(island, "thermalBadgeText").text, "CPU 92%")
+            island.ramPercent = 94
+            compare(findChild(island, "thermalBadgeText").text, "RAM 94%")
+            // High CPU temperature takes top priority.
+            island.cpuTemp = 87
+            compare(findChild(island, "thermalBadgeText").text, "87°")
+            // Turning the setting off hides the badge.
+            island.showThermal = false
+            compare(badge.visible, false)
+        }
+
         function test_input_rect_follows_position() {
             const holder = createTemporaryObject(centeredComp, stage)
             const island = holder.island

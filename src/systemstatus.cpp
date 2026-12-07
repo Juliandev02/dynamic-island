@@ -151,6 +151,36 @@ bool SystemStatus::parseBluetoothPowered(const QString &output)
     return re.match(output).hasMatch();
 }
 
+int SystemStatus::parseMemInfo(const QString &content)
+{
+    qint64 total = 0;
+    qint64 avail = -1;
+    for (const QString &line : content.split(QLatin1Char('\n'))) {
+        if (line.startsWith(QLatin1String("MemTotal:")))
+            total = line.mid(9).trimmed().section(QLatin1Char(' '), 0, 0).toLongLong();
+        else if (line.startsWith(QLatin1String("MemAvailable:")))
+            avail = line.mid(13).trimmed().section(QLatin1Char(' '), 0, 0).toLongLong();
+    }
+    if (total <= 0 || avail < 0)
+        return -1;
+    return qBound(0, qRound((total - avail) * 100.0 / total), 100);
+}
+
+std::optional<std::pair<quint64, quint64>> SystemStatus::parseCpuStat(const QString &content)
+{
+    const QString first = content.section(QLatin1Char('\n'), 0, 0).trimmed();
+    if (!first.startsWith(QLatin1String("cpu ")))
+        return std::nullopt;
+    const QStringList parts = first.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    if (parts.size() < 5)
+        return std::nullopt;
+    quint64 total = 0;
+    for (int i = 1; i < parts.size(); ++i)
+        total += parts[i].toULongLong();
+    const quint64 idle = parts[4].toULongLong() + (parts.size() > 5 ? parts[5].toULongLong() : 0);
+    return std::pair{total > idle ? total - idle : 0ULL, total};
+}
+
 std::pair<int, bool> SystemStatus::parseBattery(const QString &capacity, const QString &status)
 {
     // Plugged in, not just "Charging": a full battery on the charger reports "Full" or "Not charging".
@@ -184,6 +214,7 @@ void SystemStatus::refresh()
     readNightColor();
     readPowerProfile();
     refreshRecording();
+    refreshLoad();
     run(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), kSink}, [this](const QString &out) {
         if (const auto v = parseWpctlVolume(out)) {
             m_volume = v->first;
@@ -651,4 +682,102 @@ void SystemStatus::refreshRecording()
             Q_EMIT changed();
         }
     });
+}
+
+QString SystemStatus::tempFile()
+{
+    if (m_tempProbed)
+        return m_tempFile;
+    m_tempProbed = true;
+
+    // Prefer dedicated CPU hwmon drivers (Intel coretemp, AMD k10temp/zenpower, etc.).
+    static const QStringList kDrivers = {
+        QStringLiteral("coretemp"), QStringLiteral("k10temp"), QStringLiteral("zenpower"),
+        QStringLiteral("acpitz"), QStringLiteral("thinkpad"), QStringLiteral("dell_smm")
+    };
+    const QDir hwmon(QStringLiteral("/sys/class/hwmon"));
+    for (const QString &driver : kDrivers) {
+        for (const QString &entry : hwmon.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            const QString dir = hwmon.filePath(entry) + QLatin1Char('/');
+            if (readFile(dir + QStringLiteral("name")).trimmed() != driver)
+                continue;
+            // Pick Package / Tctl / Tdie label if present, otherwise temp1_input.
+            QString fallback;
+            for (int i = 1; i <= 8; ++i) {
+                const QString input = dir + QStringLiteral("temp%1_input").arg(i);
+                if (!QFile::exists(input))
+                    continue;
+                if (fallback.isEmpty())
+                    fallback = input;
+                const QString label = readFile(dir + QStringLiteral("temp%1_label").arg(i)).trimmed();
+                if (label.contains(QLatin1String("Package"), Qt::CaseInsensitive)
+                    || label.contains(QLatin1String("Tctl"), Qt::CaseInsensitive)
+                    || label.contains(QLatin1String("Tdie"), Qt::CaseInsensitive)) {
+                    m_tempFile = input;
+                    return m_tempFile;
+                }
+            }
+            if (!fallback.isEmpty()) {
+                m_tempFile = fallback;
+                return m_tempFile;
+            }
+        }
+    }
+
+    // Fallback to /sys/class/thermal/thermal_zone*.
+    const QDir thermal(QStringLiteral("/sys/class/thermal"));
+    QString anyZone;
+    for (const QString &zone : thermal.entryList({QStringLiteral("thermal_zone*")}, QDir::Dirs, QDir::Name)) {
+        const QString dir = thermal.filePath(zone) + QLatin1Char('/');
+        const QString temp = dir + QStringLiteral("temp");
+        if (!QFile::exists(temp))
+            continue;
+        if (anyZone.isEmpty())
+            anyZone = temp;
+        const QString type = readFile(dir + QStringLiteral("type")).trimmed();
+        if (type == QLatin1String("x86_pkg_temp") || type == QLatin1String("TCPU") || type == QLatin1String("acpitz")) {
+            m_tempFile = temp;
+            return m_tempFile;
+        }
+    }
+    m_tempFile = anyZone;
+    return m_tempFile;
+}
+
+void SystemStatus::refreshLoad()
+{
+    int nextTemp = -1;
+    const QString fakeTemp = qEnvironmentVariable("DYNAMIC_ISLAND_TEMP");
+    if (!fakeTemp.isEmpty()) {
+        nextTemp = fakeTemp.toInt();
+    } else if (const QString path = tempFile(); !path.isEmpty()) {
+        const qint64 raw = readFile(path).trimmed().toLongLong();
+        if (raw > 0)
+            nextTemp = qBound(0, int(raw / 1000), 130);
+    }
+
+    int nextLoad = m_cpuLoad;
+    const QString fakeLoad = qEnvironmentVariable("DYNAMIC_ISLAND_LOAD");
+    if (!fakeLoad.isEmpty()) {
+        nextLoad = fakeLoad.toInt();
+    } else if (const auto stat = parseCpuStat(readFile(QStringLiteral("/proc/stat")))) {
+        if (m_hasPrevCpu && stat->second > m_prevCpuTotal) {
+            const quint64 dBusy = stat->first >= m_prevCpuBusy ? stat->first - m_prevCpuBusy : 0;
+            const quint64 dTotal = stat->second - m_prevCpuTotal;
+            nextLoad = qBound(0, qRound(dBusy * 100.0 / dTotal), 100);
+        }
+        m_prevCpuBusy = stat->first;
+        m_prevCpuTotal = stat->second;
+        m_hasPrevCpu = true;
+    }
+
+    const QString fakeRam = qEnvironmentVariable("DYNAMIC_ISLAND_RAM");
+    const int nextRam = !fakeRam.isEmpty() ? fakeRam.toInt() : parseMemInfo(readFile(QStringLiteral("/proc/meminfo")));
+
+    if (nextTemp != m_cpuTemp || nextLoad != m_cpuLoad || nextRam != m_ramPercent) {
+        m_cpuTemp = nextTemp;
+        m_cpuLoad = nextLoad;
+        m_ramPercent = nextRam;
+        Q_EMIT changed();
+    }
 }

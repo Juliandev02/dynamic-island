@@ -150,6 +150,22 @@ Item {
     // Live screen recording indicator (iOS-style pulsing red badge + elapsed timer).
     property bool screenRecording: false
     property string screenRecorder: ""
+    // Thermal / load indicator: only shows a compact badge when CPU temp, RAM or CPU load crosses threshold.
+    property int cpuTemp: -1
+    property int cpuLoad: -1
+    property int ramPercent: -1
+    property bool showThermal: true
+    readonly property var thermalWarning: {
+        if (!showThermal)
+            return { active: false, hot: false, text: "" }
+        if (cpuTemp >= 82)
+            return { active: true, hot: cpuTemp >= 90, text: cpuTemp + "°" }
+        if (ramPercent >= 90)
+            return { active: true, hot: ramPercent >= 95, text: "RAM " + ramPercent + "%" }
+        if (cpuLoad >= 88)
+            return { active: true, hot: cpuLoad >= 95, text: "CPU " + cpuLoad + "%" }
+        return { active: false, hot: false, text: "" }
+    }
     property int recordingSeconds: 0
     onScreenRecordingChanged: recordingSeconds = 0
     Timer {
@@ -332,7 +348,7 @@ Item {
         if (panelLoader.item)
             panelLoader.item.tab = "shelf"
     }
-    readonly property bool showIndicators: micApps.length > 0 || cameraApps.length > 0 || shelf.length > 0 || screenRecording
+    readonly property bool showIndicators: micApps.length > 0 || cameraApps.length > 0 || shelf.length > 0 || screenRecording || thermalWarning.active
     readonly property real indicatorWidth: showIndicators ? indicators.implicitWidth + 10 : 0
     readonly property bool cyclePaused: swipePause.running
     property int wheelAccum: 0
@@ -1928,17 +1944,57 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
         HoverHandler { id: indicatorHover }
-        QQC.ToolTip.visible: indicatorHover.hovered && (island.screenRecording || L.privacyText(island.micApps, island.cameraApps) !== "")
+        QQC.ToolTip.visible: indicatorHover.hovered && (island.screenRecording || island.thermalWarning.active || L.privacyText(island.micApps, island.cameraApps) !== "")
         QQC.ToolTip.text: {
             const parts = []
             if (island.screenRecording)
                 parts.push(island.tr("Screen recording") + (island.screenRecorder ? " · " + island.screenRecorder : ""))
+            if (island.thermalWarning.active) {
+                const stats = []
+                if (island.cpuTemp >= 0) stats.push(island.cpuTemp + " °C")
+                if (island.cpuLoad >= 0) stats.push("CPU " + island.cpuLoad + "%")
+                if (island.ramPercent >= 0) stats.push("RAM " + island.ramPercent + "%")
+                if (stats.length) parts.push(stats.join(" · "))
+            }
             const priv = L.privacyText(island.micApps, island.cameraApps)
             if (priv)
                 parts.push(priv)
             return parts.join("\n")
         }
         QQC.ToolTip.delay: 300
+
+        // Compact thermal / load warning badge (only visible under high CPU temp, RAM or CPU load).
+        Rectangle {
+            objectName: "thermalBadge"
+            visible: island.thermalWarning.active
+            anchors.verticalCenter: parent.verticalCenter
+            width: thermalRow.implicitWidth + 12
+            height: 18
+            radius: 9
+            color: island.thermalWarning.hot ? Qt.rgba(1.0, 0.27, 0.23, 0.22) : Qt.rgba(1.0, 0.62, 0.04, 0.20)
+            border.color: island.thermalWarning.hot ? Qt.rgba(1.0, 0.27, 0.23, 0.45) : Qt.rgba(1.0, 0.62, 0.04, 0.42)
+            Row {
+                id: thermalRow
+                anchors.centerIn: parent
+                spacing: 4
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 5
+                    height: 5
+                    radius: 2.5
+                    color: island.thermalWarning.hot ? "#ff453a" : "#ff9f0a"
+                }
+                Text {
+                    objectName: "thermalBadgeText"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: island.thermalWarning.text
+                    color: island.thermalWarning.hot ? "#ff6961" : "#ffb340"
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.features: { "tnum": 1 }
+                }
+            }
+        }
 
         // iOS-style pulsing red screen-recording badge with live elapsed time.
         Rectangle {

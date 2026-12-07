@@ -417,6 +417,7 @@ var DE = {
     "Screen recording": "Bildschirmaufnahme",
     "Command finished": "Befehl abgeschlossen",
     "Long-running commands (cmake, yay, …)": "Längere Terminal-Befehle (cmake, yay, …)",
+    "High CPU temperature or load": "Hohe CPU-Temperatur oder Auslastung",
     "Click to switch": "Klicken zum Wechseln",
     "Start at login:": "Beim Anmelden starten:",
     "Getting started:": "Erste Schritte:",

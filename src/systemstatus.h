@@ -35,6 +35,10 @@ class SystemStatus : public QObject
     // Screen recording indicator (Spectacle D-Bus + dedicated Wayland screen recorders).
     Q_PROPERTY(bool screenRecording MEMBER m_screenRecording NOTIFY changed)
     Q_PROPERTY(QString screenRecorder MEMBER m_screenRecorder NOTIFY changed)
+    // Thermal & load readings from /sys and /proc; -1 when unavailable.
+    Q_PROPERTY(int cpuTemp MEMBER m_cpuTemp NOTIFY changed)
+    Q_PROPERTY(int cpuLoad MEMBER m_cpuLoad NOTIFY changed)
+    Q_PROPERTY(int ramPercent MEMBER m_ramPercent NOTIFY changed)
     Q_PROPERTY(bool editMode MEMBER m_editMode NOTIFY changed)
     // No keyboard or pointer input for a minute; the idle animation pauses.
     Q_PROPERTY(bool userIdle MEMBER m_userIdle NOTIFY changed)
@@ -46,6 +50,8 @@ public:
     static std::optional<std::pair<int, bool>> parseWpctlVolume(const QString &output);
     static bool parseNmcliRadio(const QString &output);
     static bool parseBluetoothPowered(const QString &output);
+    static int parseMemInfo(const QString &content);
+    static std::optional<std::pair<quint64, quint64>> parseCpuStat(const QString &content);
     static std::pair<int, bool> parseBattery(const QString &capacity, const QString &status);
     // Minutes to full (charging) or to empty (discharging) from sysfs readings: energy in µWh and
     // power in µW, or charge in µAh and current in µA. -1 when idle, full or unknown.
@@ -82,6 +88,7 @@ public:
     Q_INVOKABLE void toggleNightColor();
     Q_INVOKABLE void cyclePowerProfile();
     Q_INVOKABLE void refreshRecording();
+    Q_INVOKABLE void refreshLoad();
     Q_INVOKABLE void screenshot();
     Q_INVOKABLE void lock();
     // KWin's picker: the next click anywhere on screen; Escape cancels and nothing is sent.
@@ -112,6 +119,7 @@ private:
     void readNightColor();
     void readPowerProfile();
     QString batteryDir();
+    QString tempFile();
 
     int m_battery = -1;
     bool m_charging = false;
@@ -131,6 +139,14 @@ private:
     QString m_powerProfile;
     bool m_screenRecording = false;
     QString m_screenRecorder;
+    int m_cpuTemp = -1;
+    int m_cpuLoad = -1;
+    int m_ramPercent = -1;
+    quint64 m_prevCpuBusy = 0;
+    quint64 m_prevCpuTotal = 0;
+    bool m_hasPrevCpu = false;
+    QString m_tempFile;
+    bool m_tempProbed = false;
     bool m_editMode = false;
     bool m_userIdle = false;
     uint m_dndCookie = 0;

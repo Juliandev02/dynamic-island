@@ -46,6 +46,20 @@ private Q_SLOTS:
         QCOMPARE(SystemStatus::parseBluetoothPowered(QString()), false);
     }
 
+    void testParseMemInfo()
+    {
+        const auto mem = QStringLiteral("MemTotal:       16384000 kB\nMemFree:         1000000 kB\nMemAvailable:    4096000 kB\n");
+        QCOMPARE(SystemStatus::parseMemInfo(mem), 75);
+        QCOMPARE(SystemStatus::parseMemInfo(QString()), -1);
+    }
+
+    void testParseCpuStat()
+    {
+        const auto stat = QStringLiteral("cpu  100 0 50 850 0 0 0 0 0 0\ncpu0 50 0 25 425 0 0 0 0 0 0\n");
+        QCOMPARE(SystemStatus::parseCpuStat(stat), std::make_optional(std::pair<quint64, quint64>{150, 1000}));
+        QCOMPARE(SystemStatus::parseCpuStat(QStringLiteral("garbage")), std::nullopt);
+    }
+
     void testParseBattery()
     {
         QCOMPARE(SystemStatus::parseBattery(QStringLiteral("80\n"), QStringLiteral("Charging\n")), (std::pair{80, true}));

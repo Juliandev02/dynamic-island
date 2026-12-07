@@ -97,9 +97,11 @@ TestCase {
             { client: null, properties: { "application.name": "OBS" }, virtualStream: false },
             { client: { name: "plasmashell" }, properties: {}, virtualStream: false },
             { client: { name: "Discord" }, properties: {}, virtualStream: false },
-            { client: { name: "Peak" }, properties: {}, virtualStream: true }
+            { client: { name: "Peak" }, properties: {}, virtualStream: true },
+            { client: { name: "WEBRTC VoiceEngine" }, properties: { "application.process.binary": "Vesktop" }, virtualStream: false },
+            { client: { name: "WEBRTC VoiceEngine", properties: { "application.process.binary": "Signal" } }, properties: {}, virtualStream: false }
         ]
-        compare(L.recordingApps(streams), ["Discord", "OBS"])
+        compare(L.recordingApps(streams), ["Discord", "OBS", "Vesktop", "Signal"])
     }
 
     function test_privacy_text() {
@@ -735,6 +737,12 @@ TestCase {
         compare(L.holidayCountry("auto", "C"), "")
         compare(L.holidayCountry("", "en_IN"), "")
         compare(L.holidayCountry("usa", "en_IN"), "usa")
+        // Where you are beats the language's country: English (US) in Indonesia gets Indonesia's.
+        compare(L.holidayCountry("auto", "en_US.UTF-8", "ID"), "indonesian")
+        compare(L.holidayCountry("auto", "en_US.UTF-8", "id"), "indonesian")
+        compare(L.holidayCountry("auto", "en_US.UTF-8", ""), "usa")
+        compare(L.holidayCountry("auto", "en_US.UTF-8", "ZZ"), "usa")
+        compare(L.holidayCountry("usa", "en_US", "ID"), "usa")
         compare(L.holidayLabel("indian"), "India")
         compare(L.holidayUrl("indian"), "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics")
         compare(L.holidayUrl(""), "")

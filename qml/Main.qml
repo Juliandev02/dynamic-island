@@ -64,6 +64,7 @@ Window {
         prefs: prefs
         lang: root.activeLang
         calendar: calendarSource
+        weatherCountry: weatherSource.country
         appConfig: AppConfig
         blur: blurSettings
         inputRegion: InputRegion
@@ -273,13 +274,17 @@ Window {
     WeatherSource {
         id: weatherSource
         override: prefs.weather.city !== ""
-            ? { latitude: prefs.weather.latitude, longitude: prefs.weather.longitude, city: prefs.weather.city }
+            ? { latitude: prefs.weather.latitude, longitude: prefs.weather.longitude, city: prefs.weather.city, country: prefs.weather.country }
             : null
         fahrenheit: prefs.weather.fahrenheit
+        onLocated: (lat, lon, countryCode) => {
+            if (prefs.weather.city && !prefs.weather.country && countryCode)
+                prefs.weather.country = countryCode
+        }
     }
 
     // Public holidays and festivals, from Google's calendar for the chosen country.
-    readonly property string holidayCountry: L.holidayCountry(prefs.calendar.holidays, Qt.locale().name)
+    readonly property string holidayCountry: L.holidayCountry(prefs.calendar.holidays, Qt.locale().name, weatherSource.country)
     CalendarSource {
         id: holidaySource
         urls: root.holidayCountry ? [L.holidayUrl(root.holidayCountry)] : []
@@ -429,6 +434,10 @@ Window {
         batteryWatts: SystemStatus.batteryWatts
         screenRecording: SystemStatus.screenRecording
         screenRecorder: SystemStatus.screenRecorder
+        cpuTemp: SystemStatus.cpuTemp
+        cpuLoad: SystemStatus.cpuLoad
+        ramPercent: SystemStatus.ramPercent
+        showThermal: prefs.show.thermal
         idleMode: prefs.idle.mode
         glances: ({ events: prefs.idle.events, battery: prefs.idle.battery, time: prefs.idle.time, weather: prefs.idle.weather, updates: prefs.idle.updates, todo: prefs.idle.todo, meetings: prefs.show.meetings })
         updates: updatesWatcher.count
@@ -530,12 +539,15 @@ Window {
         onTriggered: SystemStatus.refreshBattery()
     }
 
-    // Checks for active Wayland screen recordings (Spectacle, wf-recorder, GPU Screen Recorder, etc.).
+    // Checks for active Wayland screen recordings and high CPU/RAM/thermal load.
     Timer {
         interval: 3000
         repeat: true
         running: !SystemStatus.userIdle
-        onTriggered: SystemStatus.refreshRecording()
+        onTriggered: {
+            SystemStatus.refreshRecording()
+            SystemStatus.refreshLoad()
+        }
     }
 
     readonly property string selectedScreen: prefs.behaviour.screen

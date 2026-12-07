@@ -16,6 +16,7 @@ QQC.ApplicationWindow {
     property string lang: I18n.lang
     function tr(s, p) { lang; return I18n.t(s, p) }
     property var calendar: null
+    property string weatherCountry: ""
     // The AppConfig singleton; passed in so the window also loads without the C++ module (tests).
     property var appConfig: null
     // BlurSettings: KWin's blur strength. Passed in, like appConfig, so tests load without it.
@@ -498,7 +499,8 @@ QQC.ApplicationWindow {
                             { key: "meetings", label: win.tr("Join button for meetings") },
                             { key: "power", label: win.tr("Charger plugged in or out") },
                             { key: "jobs", label: win.tr("Downloads and file copies") },
-                            { key: "tasks", label: win.tr("Long-running commands (cmake, yay, …)") }
+                            { key: "tasks", label: win.tr("Long-running commands (cmake, yay, …)") },
+                            { key: "thermal", label: win.tr("High CPU temperature or load") }
                         ]
                         delegate: QQC.CheckBox {
                             required property var modelData
@@ -764,7 +766,7 @@ QQC.ApplicationWindow {
                         Kirigami.FormData.label: win.tr("Holidays and festivals:")
                         textRole: "label"
                         valueRole: "key"
-                        readonly property string autoKey: L.holidayCountry("auto", Qt.locale().name)
+                        readonly property string autoKey: L.holidayCountry("auto", Qt.locale().name, win.weatherCountry)
                         model: [{ key: "auto", label: win.tr("Automatic") + (autoKey ? " (" + L.holidayLabel(autoKey) + ")" : "") }, { key: "", label: win.tr("None") }]
                                .concat(L.HOLIDAY_COUNTRIES.map(c => ({ key: c.key, label: c.label })))
                         currentIndex: Math.max(0, model.findIndex(m => m.key === win.prefs.calendar.holidays))
@@ -773,7 +775,7 @@ QQC.ApplicationWindow {
                     QQC.CheckBox {
                         objectName: "observances"
                         text: win.tr("Include festivals and religious days, not only public holidays")
-                        enabled: L.holidayCountry(win.prefs.calendar.holidays, Qt.locale().name) !== ""
+                        enabled: L.holidayCountry(win.prefs.calendar.holidays, Qt.locale().name, win.weatherCountry) !== ""
                         checked: win.prefs.calendar.observances
                         onToggled: win.prefs.calendar.observances = checked
                     }
@@ -882,7 +884,10 @@ QQC.ApplicationWindow {
                         text: win.tr("Find automatically")
                         QQC.ButtonGroup.group: placeGroup
                         checked: win.prefs.weather.city === ""
-                        onToggled: win.prefs.weather.city = ""
+                        onToggled: {
+                            win.prefs.weather.city = ""
+                            win.prefs.weather.country = ""
+                        }
                     }
                     QQC.RadioButton {
                         id: manualPlace
@@ -1105,6 +1110,7 @@ QQC.ApplicationWindow {
             }
             win.prefs.weather.latitude = hit.latitude
             win.prefs.weather.longitude = hit.longitude
+            win.prefs.weather.country = hit.country_code || ""
             win.prefs.weather.city = hit.name
             cityStatus.text = win.tr("Using {place}", { place: hit.name + (hit.country ? ", " + hit.country : "") })
             cityField.clear()

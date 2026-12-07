@@ -246,11 +246,14 @@ var HOLIDAY_COUNTRIES = [
     { key: "sa", label: "South Africa", region: "ZA" }
 ]
 
-// The holiday calendar to show: pref is a country key, "" for none, or "auto" to go by the
-// locale name (like "en_IN").
-function holidayCountry(pref, localeName) {
+// The holiday calendar to show: pref is a country key, "" for none, or "auto" to go by where
+// you are (countryCode, from the weather's place), then by the system language's country.
+function holidayCountry(pref, localeName, countryCode) {
     if (pref !== "auto")
         return pref || ""
+    const byPlace = HOLIDAY_COUNTRIES.find(x => x.region === String(countryCode || "").toUpperCase())
+    if (byPlace)
+        return byPlace.key
     const region = String(localeName || "").split(/[_.@-]/)[1] || ""
     const c = HOLIDAY_COUNTRIES.find(x => x.region === region.toUpperCase())
     return c ? c.key : ""
@@ -931,13 +934,23 @@ function newApps(before, after) {
     return after.filter(name => !before.includes(name))
 }
 
+// Discord and other WebRTC apps name their audio "WEBRTC VoiceEngine", so those fall back to the program's own name.
+function streamAppName(s) {
+    const props = (s && s.properties) || {}
+    const clientProps = (s && s.client && s.client.properties) || {}
+    const name = (s && s.client && s.client.name) || props["application.name"] || ""
+    if (/webrtc/i.test(name))
+        return props["application.process.binary"] || clientProps["application.process.binary"] || name
+    return name
+}
+
 // Apps recording from a microphone, leaving out the island's own level meter and Plasma's.
 function recordingApps(streams) {
     const names = []
     for (const s of streams) {
         if (s.virtualStream)
             continue
-        const name = (s.client && s.client.name) || (s.properties && s.properties["application.name"]) || ""
+        const name = streamAppName(s)
         if (name && name !== "dynamic-island" && name !== "plasmashell" && !names.includes(name))
             names.push(name)
     }
